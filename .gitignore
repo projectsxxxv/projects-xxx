@@ -37,3 +37,6 @@ browser/manifest.json
 
 # Vínculo e artefatos locais da Vercel.
 .vercel/
+
+# Local design reference captures.
+/referencia/screencapture-*.png

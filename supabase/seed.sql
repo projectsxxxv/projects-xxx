@@ -1,0 +1,1 @@
+-- Current catalog data is loaded by the versioned event_checkout_schema migration.

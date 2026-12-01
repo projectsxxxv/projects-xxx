@@ -189,7 +189,7 @@ function gatewayConfig() {
   return {
     token,
     clientId,
-    createUrl: process.env.PIXVAULT_API_URL || local.api_url || "https://pixvault.one/api/v1/charge",
+    createUrl: process.env.PIXVAULT_API_URL || local.api_url || "https://pixvault.one/api/v1/payments/pix",
     statusUrl: process.env.PIXVAULT_STATUS_URL || local.status_url || ""
   };
 }
@@ -466,6 +466,7 @@ const server = http.createServer(async (req, res) => {
       try { gatewayConfig(); } catch { pixVaultConfigured = false; }
       return json(res, 200, { status: "ok", storage: "sqlite", pixVaultConfigured, checkoutReady: pixVaultConfigured });
     }
+    if (url.pathname === "/api/events" && req.method === "GET") return json(res, 200, catalog);
     if (url.pathname === "/api/checkout" && req.method === "POST") return await createOrder(req, res);
     if (url.pathname === "/api/checkout" && req.method === "GET") return await orderStatus(req, res, url.searchParams.get("orderId"));
     if (url.pathname === "/api/orders" && req.method === "POST") return await createOrder(req, res);

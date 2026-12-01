@@ -24,7 +24,7 @@ function renderEvent(event) {
 
   const image = document.querySelector("#event-image");
   const artWrap = document.querySelector("#event-art-wrap");
-  if (event.image && event.image.startsWith("/imagens/")) {
+  if (event.image && (event.image.startsWith("/imagens/") || event.image.startsWith("/guiche/eventos/"))) {
     image.src = event.image;
     image.alt = event.imageAlt || `Arte do evento ${event.title}`;
     image.addEventListener("error", () => artWrap.remove(), { once: true });

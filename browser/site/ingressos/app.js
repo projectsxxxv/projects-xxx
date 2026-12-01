@@ -19,11 +19,12 @@ const cartKey = (slug) => `event-cart:${slug}`;
 const USER_KEY = "gw_user_profile";
 
 function promoConfig() {
-  const p = (state.catalog && state.catalog.promo) || {};
+  const p = (state.event && state.event.checkout) || (state.catalog && state.catalog.promo) || {};
   return {
-    couponCode: String(p.couponCode || "NOPIX").toUpperCase(),
+    couponCode: String(p.couponCode ?? "NOPIX").toUpperCase(),
     discountPercent: Number.isFinite(Number(p.discountPercent)) ? Number(p.discountPercent) : 0.30,
     insuranceCents: Number.isSafeInteger(Number(p.insuranceCents)) ? Number(p.insuranceCents) : 1265,
+    maxTicketsPerOrder: Number.isInteger(Number(p.maxTicketsPerOrder)) ? Number(p.maxTicketsPerOrder) : 10,
   };
 }
 
@@ -227,9 +228,12 @@ function loadCart(event) {
   try {
     const saved = JSON.parse(localStorage.getItem(cartKey(event.slug)) || "[]");
     const map = ticketMap(event);
+    let total = 0;
+    const maxTotal = Number(event.checkout && event.checkout.maxTicketsPerOrder) || 10;
     for (const [ticketId, qty] of saved) {
-      if (map.has(ticketId) && Number.isInteger(qty) && qty > 0 && qty <= 5) {
+      if (map.has(ticketId) && Number.isInteger(qty) && qty > 0 && qty <= 5 && total + qty <= maxTotal) {
         state.quantities.set(ticketId, qty);
+        total += qty;
       }
     }
   } catch {
@@ -432,7 +436,7 @@ function updateTicketSummary() {
 
   $("dock-count").textContent = `${summary.quantity} ${summary.quantity === 1 ? "ITEM NO CARRINHO" : "ITENS NO CARRINHO"}`;
   $("dock-total").textContent = money(summary.priceCents);
-  $("dock-fees").textContent = `Taxas: ${money(summary.feeCents)}`;
+  $("dock-fees").textContent = money(summary.feeCents);
   $("header-cart-badge").textContent = String(summary.quantity);
 
   document.querySelectorAll(".quantity-control output").forEach((out) => {
@@ -526,7 +530,7 @@ function renderEvent(event) {
 
   const rules = [
     "Confira o evento, a data, o horário, o setor e a categoria selecionados antes de avançar para o carrinho.",
-    "A quantidade máxima é de 5 unidades por tipo de ingresso e 10 ingressos por pedido.",
+    "A quantidade máxima é de 5 unidades por tipo de ingresso e " + promoConfig().maxTicketsPerOrder + " ingressos por pedido.",
     "Os valores apresentados no seletor incluem o preço do ingresso e a taxa de serviço indicada para aquele lote.",
     "Preencha nome, e-mail, CPF e celular do comprador para solicitar a cobrança Pix.",
     "O pedido permanece aguardando pagamento enquanto a cobrança Pix não tiver confirmação.",
@@ -696,7 +700,7 @@ function renderCart() {
     const select = document.createElement("select");
     select.dataset.ticket = item.ticketId;
     select.setAttribute("aria-label", `Quantidade de ${item.ticket.title}`);
-    const available = Math.max(0, 10 - (summary.quantity - item.quantity));
+    const available = Math.max(0, promoConfig().maxTicketsPerOrder - (summary.quantity - item.quantity));
     for (let count = 0; count <= Math.min(5, available); count += 1) {
       const opt = document.createElement("option");
       opt.value = String(count);
@@ -970,7 +974,7 @@ function showPayment(order) {
   startSidebarCountdown("payment-timer", 14 * 60 + 53, "paymentTimerId");
 }
 
-async function pollOrder(orderId, accessToken) {
+async function pollOrder(orderId, accessToken, runImmediately = true) {
   clearInterval(state.pollTimer);
   const check = async () => {
     try {
@@ -998,7 +1002,7 @@ async function pollOrder(orderId, accessToken) {
       $("payment-status").textContent = error.message || "Falha ao consultar pagamento; tentando novamente...";
     }
   };
-  await check();
+  if (runImmediately) await check();
   state.pollTimer = setInterval(check, 5000);
 }
 
@@ -1021,7 +1025,7 @@ async function restoreOrder(orderId) {
     else if (result.status === "paid_unverified") {
       $("payment-status").textContent = "Pagamento informado pelo PixVault. Conferência de valor pendente.";
     } else {
-      pollOrder(orderId, accessToken);
+      pollOrder(orderId, accessToken, false);
     }
   } catch (err) {
     showError(err.message || "Não foi possível recuperar o pedido.");
@@ -1088,7 +1092,7 @@ async function init() {
   try {
     const [, catalogRes] = await Promise.all([
       checkCheckoutReady(),
-      fetch("./eventos.json", { cache: "no-store" }),
+      fetch("/api/events", { cache: "no-store" }),
     ]);
     if (!catalogRes.ok) throw new Error("Não foi possível carregar o catálogo de eventos.");
     state.catalog = await catalogRes.json();
@@ -1139,7 +1143,7 @@ $("ticket-sections").addEventListener("click", (e) => {
   const curr = state.quantities.get(ticketId) || 0;
   const next = curr + step;
   const total = totals().quantity;
-  if (next < 0 || next > 5 || (next > curr && total >= 10)) return;
+  if (next < 0 || next > 5 || (next > curr && total >= promoConfig().maxTicketsPerOrder)) return;
   if (next > 0) state.quantities.set(ticketId, next);
   else state.quantities.delete(ticketId);
   updateTicketSummary();
